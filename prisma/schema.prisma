@@ -1,0 +1,131 @@
+// ELC Outreach Engine - Prisma schema
+// SQLite for MVP, designed for easy Postgres upgrade
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model EventMetadata {
+  id                   String   @id @default(cuid())
+  conferenceName       String
+  conferenceDate       String
+  location             String
+  address              String
+  registrationLink     String?
+  generalDescription   String?
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+}
+
+model Session {
+  id          String   @id @default(cuid())
+  title       String
+  description String?
+  manager1    String?
+  manager2    String?
+  contacts    Contact[]
+  leads       Lead[]
+}
+
+model Keynote {
+  id           String   @id @default(cuid())
+  speakerName  String
+  title        String?
+  organization String?
+  description  String?
+  contacts     Contact[]
+  leads        Lead[]
+}
+
+model Tag {
+  id        String    @id @default(cuid())
+  name      String    @unique
+  contacts  ContactTag[]
+  leads     LeadTag[]
+}
+
+model Contact {
+  id                String    @id @default(cuid())
+  firstName         String
+  lastName          String
+  fullName          String?
+  email             String
+  title             String?
+  organization      String?
+  university        String?
+  department        String?
+  linkedInUrl       String?
+  contactType       String?
+  region            String?
+  notes             String?
+  source            String?
+  outreachStatus    String    @default("not_contacted")
+  relevantSessionId String?
+  relevantKeynoteId String?
+  personalizedAngle String?
+  isGroupLeader     Boolean   @default(false)
+  replied           Boolean   @default(false)
+  registered        Boolean   @default(false)
+  lastContactedAt   DateTime?
+  responseNotes     String?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+  tags              ContactTag[]
+  messages          Message[]
+  relevantSession   Session?  @relation(fields: [relevantSessionId], references: [id])
+  relevantKeynote   Keynote?  @relation(fields: [relevantKeynoteId], references: [id])
+}
+
+model ContactTag {
+  contactId String
+  tagId     String
+  contact   Contact @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  tag       Tag     @relation(fields: [tagId], references: [id], onDelete: Cascade)
+  @@id([contactId, tagId])
+}
+
+model Message {
+  id         String   @id @default(cuid())
+  contactId  String
+  messageType String  // individual | group_leader | follow_up | linkedin
+  templateType String? // warm_professional | formal_academic | friendly_direct | group_invitation | linkedin | follow_up_reminder
+  subject    String?
+  body       String?
+  channel    String   // email | linkedin
+  status     String   @default("draft") // draft | queued | sent
+  createdAt  DateTime @default(now())
+  sentAt     DateTime?
+  contact    Contact  @relation(fields: [contactId], references: [id], onDelete: Cascade)
+}
+
+// Lead Finder - suggested leads to research and add
+model Lead {
+  id                  String    @id @default(cuid())
+  name                String
+  organization        String?
+  whyFit              String?
+  suggestedOutreachType String?  // individual | group_leader
+  suggestedSessionId  String?
+  suggestedKeynoteId  String?
+  suggestedAngle      String?
+  isGroupLeader       Boolean   @default(false)
+  status              String    @default("suggested") // suggested | researched | added | skipped
+  source              String?   // segment | import | manual
+  createdAt           DateTime  @default(now())
+  tags                LeadTag[]
+  suggestedSession    Session?  @relation(fields: [suggestedSessionId], references: [id])
+  suggestedKeynote    Keynote?  @relation(fields: [suggestedKeynoteId], references: [id])
+}
+
+model LeadTag {
+  leadId String
+  tagId  String
+  lead   Lead @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  tag    Tag  @relation(fields: [tagId], references: [id], onDelete: Cascade)
+  @@id([leadId, tagId])
+}

@@ -1,36 +1,126 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# ELC Outreach Engine
+
+A lightweight outreach CRM, lead finder, and AI email drafting tool for the **Yale Education Leadership Conference (ELC)**. Helps conference organizers increase attendee registration through personalized outreach at scale.
+
+## Features
+
+- **Contact Database** – Import CSV/Excel, edit contacts, tag and filter
+- **Lead Finder** – Recommended segments, AI-generated lead suggestions, convert to contacts
+- **Session Relevance** – Auto-suggest relevant session and keynote per contact
+- **AI Message Generator** – Individual and group-leader emails, LinkedIn messages, multiple templates
+- **Message Studio** – Generate, edit, regenerate, and approve outreach copy
+- **Outlook Integration** – Microsoft Graph API: create drafts, send from Yale email
+- **Outreach Tracking** – Status workflow, dashboard metrics, export for mail merge
+- **Conference Admin** – Edit event metadata, sessions, keynotes
+
+## Tech Stack
+
+- **Frontend:** Next.js 16, React 19, Tailwind CSS
+- **Backend:** Next.js API Routes (Node.js)
+- **Database:** SQLite (Prisma ORM), Postgres-ready
+- **AI:** OpenAI API (gpt-4o-mini)
+- **Outlook:** Microsoft Graph API
 
 ## Getting Started
 
-First, run the development server:
+### Prerequisites
+
+- Node.js 18+
+- npm
+
+### Installation
+
+```bash
+cd elc-email-generator
+npm install
+```
+
+### Environment Variables
+
+Copy `.env.example` to `.env`:
+
+```env
+# Required for AI
+OPENAI_API_KEY=your-openai-api-key
+
+# Optional – Outlook integration
+AZURE_CLIENT_ID=your-azure-client-id
+AZURE_CLIENT_SECRET=your-azure-client-secret
+AZURE_TENANT_ID=your-azure-tenant-id
+NEXTAUTH_URL=http://localhost:3000
+```
+
+- **OpenAI:** [platform.openai.com/api-keys](https://platform.openai.com/api-keys)
+- **Azure AD:** Register app at [portal.azure.com](https://portal.azure.com). Redirect URI: `http://localhost:3000/api/outlook/callback`. Permissions: `Mail.Send`, `Mail.ReadWrite`, `User.Read`.
+
+### Database
+
+```bash
+npx prisma migrate dev
+npm run db:seed
+```
+
+### Run
 
 ```bash
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open [http://localhost:3000](http://localhost:3000).
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Pages
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+| Page | Purpose |
+|------|---------|
+| **Overview** | Metrics and quick actions |
+| **Upload** | CSV/Excel import with session suggestions |
+| **Contacts** | Table, filters, status, link to Message Studio |
+| **Lead Finder** | Segments, AI suggestions, convert to contacts |
+| **Message Studio** | Select contact, generate, edit, Outlook draft |
+| **Batch** | Generate emails for multiple contacts |
+| **Outlook Queue** | Drafted/sent lists, export |
+| **Conference Admin** | Event metadata, sessions, keynotes |
 
-## Learn More
+## Data Model
 
-To learn more about Next.js, take a look at the following resources:
+- **contacts** – Full contact fields, tags, `relevantSessionId`, `relevantKeynoteId`
+- **sessions** – 6 breakout sessions (seeded)
+- **keynotes** – Eli Luberoff, Dr. Warren G. Morgan II (seeded)
+- **messages** – Per-contact draft/sent messages
+- **leads** – Suggested leads from AI or segments
+- **event_metadata** – Conference name, date, location, description
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Session Relevance Logic
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+Contacts are matched to sessions by title, organization, department, notes, tags:
 
-## Deploy on Vercel
+- Policy → State Government's Role in Education Policy
+- International/comparative → What the US Can Learn from International Education
+- AI/edtech → AI-Driven Learning
+- Neurodiversity/special ed → The Neurodivergent Classroom
+- Nonprofit/cross-sector → Filling the Gap
+- Educator/teacher → Leading Without Leadership Titles
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## Outlook Integration
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+1. Configure Azure AD app (redirect URI, permissions).
+2. In Message Studio, click "Connect Outlook".
+3. Sign in with Yale Microsoft account.
+4. "Create Outlook draft" adds the email to your Outlook Drafts folder.
+
+**Fallback:** Export CSV and use mail merge.
+
+## Sample CSV
+
+See `public/sample-contacts.csv`. Columns: First Name, Last Name, Email, Organization, Title, University, Department, Group Leader, Notes.
+
+## Scripts
+
+- `npm run dev` – Start dev server
+- `npm run build` – Production build
+- `npm run db:seed` – Seed conference data
+- `npm run db:reset` – Reset database
+
+## Future Expansion
+
+Designed to support: sponsor outreach, speaker outreach, multi-user collaboration, duplicate detection, enrichment APIs, registration sync, follow-up automation, response parsing.
