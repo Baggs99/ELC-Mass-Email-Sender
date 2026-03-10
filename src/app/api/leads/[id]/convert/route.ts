@@ -7,20 +7,21 @@ export async function POST(
 ) {
   const { id } = await params;
   const body = await request.json();
-  const { email } = body; // Required when converting - lead may not have email
-  if (!email) {
-    return NextResponse.json(
-      { error: "Email required to convert lead to contact" },
-      { status: 400 }
-    );
-  }
-
+  const { email } = body;
   const lead = await prisma.lead.findUnique({
     where: { id },
     include: { tags: true },
   });
   if (!lead) {
     return NextResponse.json({ error: "Lead not found" }, { status: 404 });
+  }
+
+  const emailToUse = email || lead.email;
+  if (!emailToUse) {
+    return NextResponse.json(
+      { error: "Email required to convert lead to contact" },
+      { status: 400 }
+    );
   }
 
   const nameParts = lead.name.split(" ");
@@ -32,13 +33,17 @@ export async function POST(
       firstName,
       lastName,
       fullName: lead.name,
-      email,
+      email: emailToUse,
+      title: lead.title,
       organization: lead.organization,
       relevantSessionId: lead.suggestedSessionId,
       relevantKeynoteId: lead.suggestedKeynoteId,
-      personalizedAngle: lead.suggestedAngle,
+      personalizedAngle: lead.suggestedAngle ?? lead.whyFit,
       isGroupLeader: lead.isGroupLeader,
-      source: `lead:${lead.source}`,
+      source: `lead:${lead.source ?? "discovery"}`,
+      notes: lead.notes,
+      linkedInUrl: lead.linkedInUrl,
+      region: lead.region,
       tags:
         lead.tags.length > 0
           ? { create: lead.tags.map((t) => ({ tagId: t.tagId })) }
@@ -48,7 +53,7 @@ export async function POST(
 
   await prisma.lead.update({
     where: { id },
-    data: { status: "added" },
+    data: { status: "added_to_contacts" },
   });
 
   return NextResponse.json({ contact, lead });

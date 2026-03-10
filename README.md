@@ -5,7 +5,7 @@ A lightweight outreach CRM, lead finder, and AI email drafting tool for the **Ya
 ## Features
 
 - **Contact Database** – Import CSV/Excel, edit contacts, tag and filter
-- **Lead Finder** – Recommended segments, AI-generated lead suggestions, convert to contacts
+- **Lead Finder** – AI discovery of universities, organizations, and person targets; relevance scoring; lead review UI; add to contacts
 - **Session Relevance** – Auto-suggest relevant session and keynote per contact
 - **AI Message Generator** – Individual and group-leader emails, LinkedIn messages, multiple templates
 - **Message Studio** – Generate, edit, regenerate, and approve outreach copy
@@ -109,6 +109,21 @@ Contacts are matched to sessions by title, organization, department, notes, tags
 4. "Create Outlook draft" adds the email to your Outlook Drafts folder.
 
 **Fallback:** Export CSV and use mail merge.
+
+## Lead Finder
+
+The Lead Finder helps discover 200–500 potential attendees in New England.
+
+**Discovery workflows:**
+- **Universities** – AI-generated list of universities with relevant education programs (e.g. Harvard, Yale, Brown, MIT, UConn)
+- **Organizations** – Education nonprofits, think tanks (e.g. EdTrust, Digital Promise)
+- **Person targets** – Role-based suggestions for a given institution or organization
+
+**Categories** (map to sessions): Education Policy, International/Comparative, AI/EdTech, Neurodiversity, Cross-Sector, Educator Leadership
+
+**Relevance scoring:** Low / Moderate / High based on role alignment, New England location, group leader potential, education org, Yale connection
+
+**Lead review:** Edit, approve, reject, add email/LinkedIn, assign session, mark group leader, add to contacts
 
 ## Sample CSV
 

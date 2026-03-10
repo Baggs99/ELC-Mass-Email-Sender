@@ -28,6 +28,7 @@ export default function Nav() {
             <Link
               key={href}
               href={href}
+              prefetch={false}
               className="rounded-md px-3 py-2 text-sm font-medium text-slate-600 no-underline transition hover:bg-slate-100 hover:text-slate-900"
             >
               {label}

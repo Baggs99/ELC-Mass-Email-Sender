@@ -4,26 +4,29 @@ import { useState, useRef } from "react";
 import Link from "next/link";
 
 export default function UploadPage() {
-  const [file, setFile] = useState<File | null>(null);
+  const [files, setFiles] = useState<File[]>([]);
   const [suggestSessions, setSuggestSessions] = useState(true);
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<{
     created: number;
     skipped: number;
     total: number;
+    fileCount: number;
   } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!file) return;
+    if (files.length === 0) return;
     setLoading(true);
     setError(null);
     setResult(null);
     try {
       const formData = new FormData();
-      formData.append("file", file);
+      for (const file of files) {
+        formData.append("files", file);
+      }
       formData.append("suggestSessions", String(suggestSessions));
       const res = await fetch("/api/upload", {
         method: "POST",
@@ -32,7 +35,7 @@ export default function UploadPage() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Upload failed");
       setResult(data);
-      setFile(null);
+      setFiles([]);
       fileInputRef.current && (fileInputRef.current.value = "");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Upload failed");
@@ -62,15 +65,21 @@ export default function UploadPage() {
           </label>
           <div>
             <label className="mb-2 block text-sm font-medium text-slate-700">
-              CSV or Excel file
+              CSV or Excel files
             </label>
             <input
               ref={fileInputRef}
               type="file"
               accept=".csv,.xlsx,.xls"
-              onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+              multiple
+              onChange={(e) => setFiles(Array.from(e.target.files ?? []))}
               className="block w-full text-sm text-slate-600 file:mr-4 file:rounded-lg file:border-0 file:bg-slate-100 file:px-4 file:py-2 file:text-sm file:font-medium"
             />
+            {files.length > 0 && (
+              <p className="mt-2 text-sm text-slate-600">
+                {files.length} file{files.length !== 1 ? "s" : ""} selected: {files.map((f) => f.name).join(", ")}
+              </p>
+            )}
             <p className="mt-2 text-xs text-slate-500">
               Columns: First Name, Last Name, Email, Organization, Title, University,
               Department, LinkedIn URL, Contact Type, Region, Notes, Source, Group Leader
@@ -82,12 +91,13 @@ export default function UploadPage() {
           {result && (
             <div className="rounded-lg bg-emerald-50 p-4 text-sm text-emerald-800">
               Imported {result.created} contacts
+              {result.fileCount != null && result.fileCount > 0 && ` from ${result.fileCount} file${result.fileCount !== 1 ? "s" : ""}`}
               {result.skipped > 0 && ` (${result.skipped} skipped)`}
             </div>
           )}
           <button
             type="submit"
-            disabled={!file || loading}
+            disabled={files.length === 0 || loading}
             className="rounded-lg bg-[#00356b] px-6 py-2.5 text-sm font-medium text-white hover:bg-[#286dc0] disabled:opacity-50"
           >
             {loading ? "Uploading…" : "Upload"}

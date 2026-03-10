@@ -3,9 +3,12 @@ import { prisma } from "@/lib/db";
 
 export async function GET(request: NextRequest) {
   const status = request.nextUrl.searchParams.get("status");
-  const where = status ? { status } : undefined;
+  const leadType = request.nextUrl.searchParams.get("leadType");
+  const where: Record<string, string> = {};
+  if (status) where.status = status;
+  if (leadType) where.leadType = leadType;
   const leads = await prisma.lead.findMany({
-    where,
+    where: Object.keys(where).length ? where : undefined,
     include: {
       suggestedSession: true,
       suggestedKeynote: true,
@@ -20,13 +23,21 @@ export async function POST(request: NextRequest) {
   const body = await request.json();
   const {
     name,
+    title,
     organization,
+    category,
+    region,
     whyFit,
+    leadType = "person",
     suggestedOutreachType,
     suggestedSessionId,
     suggestedKeynoteId,
     suggestedAngle,
     isGroupLeader = false,
+    relevanceScore,
+    email,
+    linkedInUrl,
+    notes,
     source = "manual",
     tagIds = [],
   } = body;
@@ -41,13 +52,21 @@ export async function POST(request: NextRequest) {
   const lead = await prisma.lead.create({
     data: {
       name,
+      title: title || null,
       organization: organization || null,
+      category: category || null,
+      region: region || null,
       whyFit: whyFit || null,
+      leadType: leadType || "person",
       suggestedOutreachType: suggestedOutreachType || null,
       suggestedSessionId: suggestedSessionId || null,
       suggestedKeynoteId: suggestedKeynoteId || null,
       suggestedAngle: suggestedAngle || null,
       isGroupLeader: Boolean(isGroupLeader),
+      relevanceScore: relevanceScore ?? null,
+      email: email || null,
+      linkedInUrl: linkedInUrl || null,
+      notes: notes || null,
       source: source || "manual",
       tags:
         tagIds.length > 0

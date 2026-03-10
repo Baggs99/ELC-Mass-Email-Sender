@@ -57,38 +57,21 @@ function mapRow(
 export async function POST(request: NextRequest) {
   try {
     const formData = await request.formData();
-    const file = formData.get("file") as File | null;
-    if (!file) {
+    const filesInput = formData.getAll("files");
+    const singleFile = formData.get("file") as File | null;
+    const files: File[] = filesInput.length > 0
+      ? (filesInput as File[])
+      : singleFile
+        ? [singleFile]
+        : [];
+    if (files.length === 0) {
       return NextResponse.json(
         { error: "No file provided" },
         { status: 400 }
       );
     }
 
-    const buffer = Buffer.from(await file.arrayBuffer());
-    const ext = file.name.split(".").pop()?.toLowerCase();
     const suggestSessions = formData.get("suggestSessions") === "true";
-
-    let rows: Record<string, string>[];
-
-    if (ext === "csv") {
-      const text = buffer.toString("utf-8");
-      const parsed = Papa.parse<Record<string, string>>(text, {
-        header: true,
-        skipEmptyLines: true,
-      });
-      rows = parsed.data;
-    } else if (ext === "xlsx" || ext === "xls") {
-      const workbook = XLSX.read(buffer, { type: "buffer" });
-      const sheet = workbook.Sheets[workbook.SheetNames[0]];
-      rows = XLSX.utils.sheet_to_json<Record<string, string>>(sheet);
-    } else {
-      return NextResponse.json(
-        { error: "Unsupported file type. Use CSV or Excel." },
-        { status: 400 }
-      );
-    }
-
     const [sessions, keynotes] = suggestSessions
       ? await Promise.all([
           prisma.session.findMany({ select: { id: true, title: true } }),
@@ -101,70 +84,92 @@ export async function POST(request: NextRequest) {
     let created = 0;
     let skipped = 0;
 
-    for (const row of rows) {
-      const mapped = mapRow(row);
-      const firstName = mapped.firstName ?? mapped["First Name"];
-      const lastName = mapped.lastName ?? mapped["Last Name"];
-      const email = mapped.email ?? mapped["Email"];
+    for (const file of files) {
+      const buffer = Buffer.from(await file.arrayBuffer());
+      const ext = file.name.split(".").pop()?.toLowerCase();
+      let rows: Record<string, string>[];
 
-      if (!firstName || !lastName || !email) {
-        skipped++;
-        continue;
+      if (ext === "csv") {
+        const text = buffer.toString("utf-8");
+        const parsed = Papa.parse<Record<string, string>>(text, {
+          header: true,
+          skipEmptyLines: true,
+        });
+        rows = parsed.data;
+      } else if (ext === "xlsx" || ext === "xls") {
+        const workbook = XLSX.read(buffer, { type: "buffer" });
+        const sheet = workbook.Sheets[workbook.SheetNames[0]];
+        rows = XLSX.utils.sheet_to_json<Record<string, string>>(sheet);
+      } else {
+        continue; // skip unsupported files
       }
 
-      const isGroupLeader =
-        mapped.isGroupLeader === true ||
-        String(mapped.isGroupLeader).toLowerCase() === "yes";
+      for (const row of rows) {
+        const mapped = mapRow(row);
+        const firstName = mapped.firstName ?? mapped["First Name"];
+        const lastName = mapped.lastName ?? mapped["Last Name"];
+        const email = mapped.email ?? mapped["Email"];
 
-      const contact = await prisma.contact.create({
-        data: {
-          firstName: String(firstName),
-          lastName: String(lastName),
-          fullName: mapped.fullName
-            ? String(mapped.fullName)
-            : `${firstName} ${lastName}`,
-          email: String(email),
-          organization: mapped.organization ? String(mapped.organization) : null,
-          title: mapped.title ? String(mapped.title) : null,
-          university: mapped.university ? String(mapped.university) : null,
-          department: mapped.department ? String(mapped.department) : null,
-          linkedInUrl: mapped.linkedInUrl ? String(mapped.linkedInUrl) : null,
-          contactType: mapped.contactType ? String(mapped.contactType) : null,
-          region: mapped.region ? String(mapped.region) : null,
-          notes: mapped.notes ? String(mapped.notes) : null,
-          source: mapped.source ? String(mapped.source) : "import",
-          isGroupLeader,
-        },
-      });
-
-      if (suggestSessions && sessions.length > 0) {
-        const attrs = {
-          title: contact.title,
-          organization: contact.organization,
-          department: contact.department,
-          notes: contact.notes,
-          tags: [] as string[],
-        };
-        const sessionSuggestion = suggestRelevantSession(attrs, sessions);
-        const keynoteSuggestion = suggestRelevantKeynote(attrs, keynotes);
-        if (sessionSuggestion || keynoteSuggestion) {
-          await prisma.contact.update({
-            where: { id: contact.id },
-            data: {
-              relevantSessionId: sessionSuggestion?.sessionId ?? undefined,
-              relevantKeynoteId: keynoteSuggestion?.keynoteId ?? undefined,
-            },
-          });
+        if (!firstName || !lastName || !email) {
+          skipped++;
+          continue;
         }
+
+        const isGroupLeader =
+          mapped.isGroupLeader === true ||
+          String(mapped.isGroupLeader).toLowerCase() === "yes";
+
+        const contact = await prisma.contact.create({
+          data: {
+            firstName: String(firstName),
+            lastName: String(lastName),
+            fullName: mapped.fullName
+              ? String(mapped.fullName)
+              : `${firstName} ${lastName}`,
+            email: String(email),
+            organization: mapped.organization ? String(mapped.organization) : null,
+            title: mapped.title ? String(mapped.title) : null,
+            university: mapped.university ? String(mapped.university) : null,
+            department: mapped.department ? String(mapped.department) : null,
+            linkedInUrl: mapped.linkedInUrl ? String(mapped.linkedInUrl) : null,
+            contactType: mapped.contactType ? String(mapped.contactType) : null,
+            region: mapped.region ? String(mapped.region) : null,
+            notes: mapped.notes ? String(mapped.notes) : null,
+            source: mapped.source ? String(mapped.source) : "import",
+            isGroupLeader,
+          },
+        });
+
+        if (suggestSessions && sessions.length > 0) {
+          const attrs = {
+            title: contact.title,
+            organization: contact.organization,
+            department: contact.department,
+            notes: contact.notes,
+            tags: [] as string[],
+          };
+          const sessionSuggestion = suggestRelevantSession(attrs, sessions);
+          const keynoteSuggestion = suggestRelevantKeynote(attrs, keynotes);
+          if (sessionSuggestion || keynoteSuggestion) {
+            await prisma.contact.update({
+              where: { id: contact.id },
+              data: {
+                relevantSessionId: sessionSuggestion?.sessionId ?? undefined,
+                relevantKeynoteId: keynoteSuggestion?.keynoteId ?? undefined,
+              },
+            });
+          }
+        }
+        created++;
       }
-      created++;
     }
 
     return NextResponse.json({
       success: true,
       created,
       skipped,
-      total: rows.length,
+      total: created + skipped,
+      fileCount: files.length,
     });
   } catch (error) {
     console.error("Error uploading contacts:", error);

@@ -103,23 +103,32 @@ model Message {
   contact    Contact  @relation(fields: [contactId], references: [id], onDelete: Cascade)
 }
 
-// Lead Finder - suggested leads to research and add
+// Lead Finder - institutions, organizations, or person leads
 model Lead {
-  id                  String    @id @default(cuid())
-  name                String
-  organization        String?
-  whyFit              String?
-  suggestedOutreachType String?  // individual | group_leader
-  suggestedSessionId  String?
-  suggestedKeynoteId  String?
-  suggestedAngle      String?
-  isGroupLeader       Boolean   @default(false)
-  status              String    @default("suggested") // suggested | researched | added | skipped
-  source              String?   // segment | import | manual
-  createdAt           DateTime  @default(now())
-  tags                LeadTag[]
-  suggestedSession    Session?  @relation(fields: [suggestedSessionId], references: [id])
-  suggestedKeynote    Keynote?  @relation(fields: [suggestedKeynoteId], references: [id])
+  id                    String    @id @default(cuid())
+  name                  String
+  title                 String?
+  organization          String?
+  category              String?   // education_policy | international | ai_edtech | neurodiversity | cross_sector | educator_leadership
+  region                String?
+  whyFit                String?
+  leadType              String    @default("person") // institution | organization | person
+  suggestedSessionId    String?
+  suggestedKeynoteId    String?
+  suggestedAngle        String?
+  suggestedOutreachType String?   // individual | group_leader
+  isGroupLeader         Boolean   @default(false)
+  relevanceScore        Int?      // 0-9+ for Low/Moderate/High
+  email                 String?
+  linkedInUrl           String?
+  notes                 String?
+  source                String?
+  status                String    @default("discovered") // discovered | reviewed | approved | added_to_contacts | rejected
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+  tags                  LeadTag[]
+  suggestedSession      Session?  @relation(fields: [suggestedSessionId], references: [id])
+  suggestedKeynote      Keynote?  @relation(fields: [suggestedKeynoteId], references: [id])
 }
 
 model LeadTag {
