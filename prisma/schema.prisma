@@ -79,6 +79,35 @@ model Contact {
   messages          Message[]
   relevantSession   Session?  @relation(fields: [relevantSessionId], references: [id])
   relevantKeynote   Keynote?  @relation(fields: [relevantKeynoteId], references: [id])
+  // Combined lead import & registrant suppression
+  externalLeadId        String?
+  sourceList             String?
+  sourceSheet            String?
+  rawSourceRow           String?
+  contactClass           String?
+  outreachType           String?
+  defaultMessageType    String?
+  subOrganization       String?
+  departmentOrSegment   String?
+  emailPrimary          String?
+  emailSecondary        String?
+  city                   String?
+  state                  String?
+  gradYear               String?
+  suggestedAudienceSegment String?
+  suggestedSessionTitle  String?
+  dataQuality            String?
+  needsManualReview      Boolean   @default(false)
+  doNotContact           Boolean   @default(false)
+  conferenceName         String?
+  conferenceDate         String?
+  registrationLink       String?
+  importReady            Boolean   @default(false)
+  registeredForElc2026   Boolean   @default(false)
+  registrationMatchType  String?
+  registrationMatchValue String?
+  registrationDate       String?
+  suppressOutreach       Boolean   @default(false)
 }
 
 model ContactTag {

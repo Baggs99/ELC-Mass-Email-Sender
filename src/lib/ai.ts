@@ -1,8 +1,4 @@
-import OpenAI from "openai";
-
-const openai = new OpenAI({
-  apiKey: process.env.OPENAI_API_KEY,
-});
+import { openai } from "@/lib/openai/serverClient";
 
 export interface ContactForAI {
   firstName: string;
@@ -67,7 +63,7 @@ export async function generateEmail(
   templateType: TemplateType = "warm_professional",
   isFollowUp = false
 ): Promise<{ subjectLine: string; emailBody: string; signature: string }> {
-  const systemPrompt = `You are helping organize the ${eventMeta.name} at Yale SOM. Generate personalized outreach emails that feel genuine and human—never spammy, salesy, or robotic.`;
+  const systemPrompt = `You are helping Dan Baglini organize the ${eventMeta.name} at Yale SOM. Generate personalized outreach emails that feel like thoughtful, personal invitations—never spammy, salesy, or robotic.`;
 
   const typeContext =
     outreachType === "group_leader"
@@ -75,7 +71,7 @@ export async function generateEmail(
       : `This is INDIVIDUAL ATTENDEE outreach. Keep it personal and concise.`;
 
   const sessionContext = session
-    ? `\nRelevant session to mention: "${session.title}"${session.description ? ` - ${session.description}` : ""}`
+    ? `\nRelevant session to highlight: "${session.title}"${session.description ? ` - ${session.description}` : ""}`
     : "";
   const keynoteContext = keynote
     ? `\nRelevant keynote to mention: ${keynote.speakerName}${keynote.title ? ` (${keynote.title})` : ""}`
@@ -100,7 +96,7 @@ ${keynoteContext}
     ? "\nThis is a FOLLOW-UP. Reference that you reached out before. Keep it brief and respectful."
     : "";
 
-  const userPrompt = `Generate a personalized outreach email. ${typeContext}
+  const userPrompt = `Generate a personalized outreach email that invites the recipient to the Yale Education Leadership Conference. ${typeContext}
 ${TEMPLATE_PROMPTS[templateType]}
 ${followUpNote}
 
@@ -110,18 +106,39 @@ Conference: ${eventMeta.name}
 Date: ${eventMeta.date}
 Location: ${eventMeta.location}
 Address: ${eventMeta.address}
-Framing: ${eventMeta.description}
+Description: ${eventMeta.description}
 
-IMPORTANT: Reference their role, organization, AND the most relevant session or keynote when possible. Explain why they or their group would benefit.
+EMAIL STRUCTURE (follow this order exactly):
+
+1. INTRODUCTION: Start with "Dear Dr. [LastName]," (or "Dear [FirstName]," if a doctor title is not appropriate). Then introduce Dan Baglini and invite them to the conference in 2-3 sentences. When you say "Yale School of Management" in the same sentence, drop "Yale" from the conference name to avoid repetition—use "Education Leadership Conference at the Yale School of Management" not "Yale Education Leadership Conference at the Yale School of Management." Example: "My name is Dan Baglini and I'm part of the team organizing the Education Leadership Conference at the Yale School of Management. I'm reaching out to personally invite you to attend this year's conference on [Date] at [Location]."
+
+2. PERSONALIZATION SENTENCE: Add exactly ONE short sentence that references the recipient's organization, role, or work. It should feel natural and authentic. Examples: "I came across the work [Organization] is doing and thought this discussion might resonate with your work." or "Given your leadership at [Organization], I thought you might enjoy connecting with others thinking about similar challenges in K–12 education."
+
+3. CONFERENCE DESCRIPTION: One brief sentence describing what the conference offers. Example: "The conference brings together educators, policymakers, nonprofit leaders, and private-sector partners to discuss practical solutions for improving K–12 education systems."
+
+4. SESSION HIGHLIGHT: If a relevant session is provided, introduce it. Example: "Given your role as [Title] at [Organization], I thought you might find particular value in our session titled: '[Session Title].' Briefly explain what the session covers (1-2 sentences). If no session is provided, briefly describe the conference program or key themes instead.
+
+5. CALL TO ACTION: Provide links clearly. Use exactly this format:
+"You can purchase tickets here:
+Ticket purchase → https://ereg.som.yale.edu/ELC-2026
+
+You can learn more about the conference here:
+More information → https://yaleeducationconference.com/"
+
+6. CLOSING: Strong, welcoming close. Do NOT use "I hope you might be able to join us"—it's weak. Use something confident and warm instead. Examples: "We'd love to have you there." / "I hope to see you there." / "It would be a pleasure to welcome you to Evans Hall." / "Looking forward to the possibility of welcoming you." End with "Very respectfully,"
+
+IMPORTANT:
+- Do NOT include Dan's name or signature in emailBody—it will be appended automatically. End emailBody with "Very respectfully," only.
+- Use "Very respectfully," (lowercase 'r') not "Very Respectfully".
+- Keep the email 120–180 words. Short paragraphs. Warm, professional, personal-invitation tone. Avoid corporate marketing language.
+- Use available variables: FirstName, LastName, Organization, Role, SessionTitle where natural.
 
 Respond with ONLY valid JSON (no markdown):
 {
   "subjectLine": "...",
-  "emailBody": "Dear [FirstName],\\n\\n... (full message with greeting and sign-off, use ${contact.firstName})",
+  "emailBody": "Dear Dr. [LastName],\\n\\nMy name is Dan Baglini and I'm part of the team organizing the Education Leadership Conference at the Yale School of Management...\\n\\n[ONE personalization sentence]\\n\\n[Conference description]\\n\\n[Session highlight]\\n\\n[Links as specified]\\n\\n[Strong closing—e.g. We'd love to have you there.]\\n\\nVery respectfully,",
   "signature": "Dan Baglini\\nYale School of Management"
-}
-
-Keep emailBody under 200 words.`;
+}`;
 
   const response = await openai.chat.completions.create({
     model: "gpt-4o-mini",

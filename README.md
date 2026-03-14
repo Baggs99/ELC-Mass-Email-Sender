@@ -9,7 +9,8 @@ A lightweight outreach CRM, lead finder, and AI email drafting tool for the **Ya
 - **Session Relevance** – Auto-suggest relevant session and keynote per contact
 - **AI Message Generator** – Individual and group-leader emails, LinkedIn messages, multiple templates
 - **Message Studio** – Generate, edit, regenerate, and approve outreach copy
-- **Outlook Integration** – Microsoft Graph API: create drafts, send from Yale email
+- **.eml Export** – Download emails to open in Outlook and send manually (no OAuth)
+- **Outlook Integration** – Optional Microsoft Graph API for creating drafts
 - **Outreach Tracking** – Status workflow, dashboard metrics, export for mail merge
 - **Conference Admin** – Edit event metadata, sessions, keynotes
 
@@ -37,9 +38,12 @@ npm install
 
 ### Environment Variables
 
-Copy `.env.example` to `.env`:
+Create a `.env` file in the project root with:
 
 ```env
+# Database
+DATABASE_URL="file:./dev.db"
+
 # Required for AI
 OPENAI_API_KEY=your-openai-api-key
 
@@ -52,6 +56,8 @@ NEXTAUTH_URL=http://localhost:3000
 
 - **OpenAI:** [platform.openai.com/api-keys](https://platform.openai.com/api-keys)
 - **Azure AD:** Register app at [portal.azure.com](https://portal.azure.com). Redirect URI: `http://localhost:3000/api/outlook/callback`. Permissions: `Mail.Send`, `Mail.ReadWrite`, `User.Read`.
+
+**Important:** After editing `.env`, restart the dev server (`npm run dev`). Environment variables are loaded at startup and will not update until you restart.
 
 ### Database
 
@@ -76,9 +82,9 @@ Open [http://localhost:3000](http://localhost:3000).
 | **Upload** | CSV/Excel import with session suggestions |
 | **Contacts** | Table, filters, status, link to Message Studio |
 | **Lead Finder** | Segments, AI suggestions, convert to contacts |
-| **Message Studio** | Select contact, generate, edit, Outlook draft |
+| **Message Studio** | Select contact, generate, edit, download .eml |
 | **Batch** | Generate emails for multiple contacts |
-| **Outlook Queue** | Drafted/sent lists, export |
+| **Outlook Queue** | Drafted/sent lists, export .eml (zip) or CSV |
 | **Conference Admin** | Event metadata, sessions, keynotes |
 
 ## Data Model
@@ -101,14 +107,37 @@ Contacts are matched to sessions by title, organization, department, notes, tags
 - Nonprofit/cross-sector → Filling the Gap
 - Educator/teacher → Leading Without Leadership Titles
 
-## Outlook Integration
+## Sending Outreach (MVP Default: .eml Export)
+
+**Recommended workflow:** Download `.eml` files and open them in Outlook to send manually from your Yale account. No OAuth or Microsoft Graph required.
+
+1. In **Message Studio**, generate an email, then click **Download .eml**.
+2. Open the downloaded `.eml` file in Outlook (double-click or File → Open).
+3. Review and send from your Yale account.
+
+For batch sending: **Outlook Queue** → **Export all as .eml (zip)** to download a zip of all drafted emails. Open each `.eml` in Outlook and send.
+
+### Outlook Draft Compatibility
+
+Exported `.eml` files are generated for optimal draft behavior in Outlook Desktop:
+
+- **X-Unsent: 1** – Outlook treats the file as an unsent draft (compose mode) rather than a received message.
+- **Multipart MIME** – Plain text and HTML alternatives ensure clickable links and clean formatting.
+- **Markdown links** – `[here](url)` in message bodies are converted to HTML hyperlinks.
+- **CRLF line endings** – Standard for RFC 822 / Outlook compatibility.
+
+Optional env vars for the From header: `ELC_SENDER_EMAIL`, `ELC_SENDER_NAME`. Defaults: `dan.baglini@yale.edu`, `Dan Baglini`.
+
+## Outlook API (Optional)
+
+Direct Outlook integration via Microsoft Graph requires Azure AD admin approval and OAuth setup. If configured:
 
 1. Configure Azure AD app (redirect URI, permissions).
 2. In Message Studio, click "Connect Outlook".
 3. Sign in with Yale Microsoft account.
 4. "Create Outlook draft" adds the email to your Outlook Drafts folder.
 
-**Fallback:** Export CSV and use mail merge.
+**Note:** University IT may require admin approval for Mail.Send permissions. Use .eml export if Outlook API is not available.
 
 ## Lead Finder
 
@@ -129,12 +158,36 @@ The Lead Finder helps discover 200–500 potential attendees in New England.
 
 See `public/sample-contacts.csv`. Columns: First Name, Last Name, Email, Organization, Title, University, Department, Group Leader, Notes.
 
+## Combined Lead Import (ELC with registrant suppression)
+
+The app can import the normalized ELC combined lead file so already-registered attendees are excluded from outbound campaigns by default.
+
+**File:** Use `ELC_Combined_Lead_Import_with_Registrant_Suppression.xlsx` (sheet `import_ready_leads`) or `ELC_Combined_Lead_Import_with_Registrant_Suppression.csv`, typically in the project root or parent folder.
+
+**In the UI:**
+1. Go to **Upload** → **ELC combined lead import (with registrant suppression)**.
+2. Select the CSV or XLSX file → **Preview** to see rows and counts (flagged for review, already registered, outreach eligible).
+3. Click **Confirm import** to write to the database.
+4. Use **Contacts** → **Outreach Eligible** or filter by “Outreach eligible only” to see contacts that are not suppressed.
+
+**From the command line:**
+```bash
+# Default path: ../ELC_Combined_Lead_Import_with_Registrant_Suppression.csv
+npm run import:combined-lead
+
+# Or pass the file path:
+npx tsx scripts/import-combined-lead.ts path/to/file.csv
+```
+
+**Suppression rules:** Contacts with `registered_for_elc_2026` or `suppress_outreach` or `do_not_contact` are kept in the database but excluded from batch send and “ready to send” lists by default. Batch Generation uses **Outreach eligible** contacts only unless you check “Include suppressed”. An admin can override per contact via the API or a future admin UI.
+
 ## Scripts
 
 - `npm run dev` – Start dev server
 - `npm run build` – Production build
 - `npm run db:seed` – Seed conference data
 - `npm run db:reset` – Reset database
+- `npm run import:combined-lead` – Import ELC combined lead file (CSV/XLSX) with registrant suppression
 
 ## Future Expansion
 

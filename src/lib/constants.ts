@@ -5,6 +5,7 @@ export const STATUS_OPTIONS = [
   "replied",
   "interested",
   "registered",
+  "Registered - Suppress",
   "group_follow_up_needed",
   "do_not_contact",
 ] as const;
@@ -16,6 +17,7 @@ export const STATUS_LABELS: Record<string, string> = {
   replied: "Replied",
   interested: "Interested",
   registered: "Registered",
+  "Registered - Suppress": "Registered – Suppress",
   group_follow_up_needed: "Group Follow-Up Needed",
   do_not_contact: "Do Not Contact",
 };

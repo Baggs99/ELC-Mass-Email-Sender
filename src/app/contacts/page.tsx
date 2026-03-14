@@ -16,6 +16,12 @@ interface Contact {
   isGroupLeader: boolean;
   relevantSession: { title: string } | null;
   tags: { tag: { name: string } }[];
+  registeredForElc2026?: boolean;
+  suppressOutreach?: boolean;
+  doNotContact?: boolean;
+  needsManualReview?: boolean;
+  sourceList?: string | null;
+  contactClass?: string | null;
 }
 
 function ContactsContent() {
@@ -33,6 +39,13 @@ function ContactsContent() {
   const [filterGroupLeader, setFilterGroupLeader] = useState(
     searchParams.get("isGroupLeader") ?? ""
   );
+  const [filterOutreachEligible, setFilterOutreachEligible] = useState(
+    searchParams.get("outreachEligible") === "true" ? "true" : ""
+  );
+  const [filterNeedsReview, setFilterNeedsReview] = useState("");
+  const [filterRegistered, setFilterRegistered] = useState("");
+  const [filterSuppress, setFilterSuppress] = useState("");
+  const [filterDoNotContact, setFilterDoNotContact] = useState("");
 
   useEffect(() => {
     const params = new URLSearchParams();
@@ -41,11 +54,27 @@ function ContactsContent() {
     if (filterTag) params.set("tag", filterTag);
     if (filterSession) params.set("sessionId", filterSession);
     if (filterGroupLeader) params.set("isGroupLeader", filterGroupLeader);
+    if (filterOutreachEligible === "true") params.set("outreachEligible", "true");
+    if (filterNeedsReview) params.set("needsManualReview", filterNeedsReview);
+    if (filterRegistered) params.set("registeredForElc2026", filterRegistered);
+    if (filterSuppress) params.set("suppressOutreach", filterSuppress);
+    if (filterDoNotContact) params.set("doNotContact", filterDoNotContact);
     fetch(`/api/contacts?${params}`)
       .then((r) => r.json())
       .then(setContacts)
       .finally(() => setLoading(false));
-  }, [filterOrg, filterStatus, filterTag, filterSession, filterGroupLeader]);
+  }, [
+    filterOrg,
+    filterStatus,
+    filterTag,
+    filterSession,
+    filterGroupLeader,
+    filterOutreachEligible,
+    filterNeedsReview,
+    filterRegistered,
+    filterSuppress,
+    filterDoNotContact,
+  ]);
 
   useEffect(() => {
     fetch("/api/sessions").then((r) => r.json()).then(setSessions);
@@ -63,7 +92,13 @@ function ContactsContent() {
             {contacts.length} contact{contacts.length !== 1 ? "s" : ""}
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            href="/contacts?outreachEligible=true"
+            className="rounded-lg border border-emerald-300 bg-emerald-50 px-4 py-2 text-sm font-medium text-emerald-800 hover:bg-emerald-100"
+          >
+            Outreach Eligible
+          </Link>
           <a
             href="/api/export"
             className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
@@ -125,6 +160,60 @@ function ContactsContent() {
           ]}
           allLabel=""
         />
+        <FilterSelect
+          label="View"
+          value={filterOutreachEligible}
+          onChange={setFilterOutreachEligible}
+          options={[
+            { value: "", label: "All contacts" },
+            { value: "true", label: "Outreach eligible only" },
+          ]}
+          allLabel=""
+        />
+        <FilterSelect
+          label="Needs review"
+          value={filterNeedsReview}
+          onChange={setFilterNeedsReview}
+          options={[
+            { value: "", label: "All" },
+            { value: "true", label: "Yes" },
+            { value: "false", label: "No" },
+          ]}
+          allLabel=""
+        />
+        <FilterSelect
+          label="Registered ELC 2026"
+          value={filterRegistered}
+          onChange={setFilterRegistered}
+          options={[
+            { value: "", label: "All" },
+            { value: "true", label: "Yes" },
+            { value: "false", label: "No" },
+          ]}
+          allLabel=""
+        />
+        <FilterSelect
+          label="Suppress outreach"
+          value={filterSuppress}
+          onChange={setFilterSuppress}
+          options={[
+            { value: "", label: "All" },
+            { value: "true", label: "Yes" },
+            { value: "false", label: "No" },
+          ]}
+          allLabel=""
+        />
+        <FilterSelect
+          label="Do not contact"
+          value={filterDoNotContact}
+          onChange={setFilterDoNotContact}
+          options={[
+            { value: "", label: "All" },
+            { value: "true", label: "Yes" },
+            { value: "false", label: "No" },
+          ]}
+          allLabel=""
+        />
       </div>
 
       <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
@@ -162,6 +251,11 @@ function ContactsContent() {
                       {c.isGroupLeader && (
                         <span className="ml-1 rounded bg-amber-100 px-1.5 py-0.5 text-xs text-amber-800">
                           Group
+                        </span>
+                      )}
+                      {(c.registeredForElc2026 || c.outreachStatus === "Registered - Suppress") && (
+                        <span className="ml-1 rounded bg-sky-200 px-1.5 py-0.5 text-xs text-sky-900">
+                          Registered – Suppress
                         </span>
                       )}
                     </td>

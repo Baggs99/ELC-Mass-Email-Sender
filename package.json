@@ -8,7 +8,8 @@
     "start": "next start",
     "lint": "eslint",
     "db:seed": "npx tsx prisma/seed.ts",
-    "db:reset": "npx prisma migrate reset --force"
+    "db:reset": "npx prisma migrate reset --force",
+    "import:combined-lead": "npx tsx scripts/import-combined-lead.ts"
   },
   "prisma": {
     "seed": "npx tsx prisma/seed.ts"
@@ -17,6 +18,7 @@
     "@base-ui/react": "^1.2.0",
     "@microsoft/microsoft-graph-client": "^3.0.7",
     "@prisma/client": "^5.22.0",
+    "archiver": "^7.0.1",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "dotenv": "^17.3.1",
@@ -35,6 +37,7 @@
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4",
+    "@types/archiver": "^7.0.0",
     "@types/node": "^20",
     "@types/papaparse": "^5.5.2",
     "@types/react": "^19",

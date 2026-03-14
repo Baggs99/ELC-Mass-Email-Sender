@@ -9,6 +9,17 @@ export async function GET(request: NextRequest) {
     const tag = searchParams.get("tag");
     const sessionId = searchParams.get("sessionId");
     const isGroupLeader = searchParams.get("isGroupLeader");
+    const sourceList = searchParams.get("sourceList");
+    const contactClass = searchParams.get("contactClass");
+    const outreachType = searchParams.get("outreachType");
+    const needsManualReview = searchParams.get("needsManualReview");
+    const suggestedAudienceSegment = searchParams.get("suggestedAudienceSegment");
+    const suggestedSession = searchParams.get("suggestedSession");
+    const outreachStatus = searchParams.get("outreachStatus");
+    const registeredForElc2026 = searchParams.get("registeredForElc2026");
+    const suppressOutreach = searchParams.get("suppressOutreach");
+    const doNotContact = searchParams.get("doNotContact");
+    const outreachEligible = searchParams.get("outreachEligible");
 
     const where: Record<string, unknown> = {};
     if (organization) where.organization = organization;
@@ -16,6 +27,25 @@ export async function GET(request: NextRequest) {
     if (sessionId) where.relevantSessionId = sessionId;
     if (isGroupLeader === "true") where.isGroupLeader = true;
     if (isGroupLeader === "false") where.isGroupLeader = false;
+    if (sourceList) where.sourceList = sourceList;
+    if (contactClass) where.contactClass = contactClass;
+    if (outreachType) where.outreachType = outreachType;
+    if (needsManualReview === "true") where.needsManualReview = true;
+    if (needsManualReview === "false") where.needsManualReview = false;
+    if (suggestedAudienceSegment) where.suggestedAudienceSegment = suggestedAudienceSegment;
+    if (suggestedSession) where.suggestedSessionTitle = suggestedSession;
+    if (outreachStatus) where.outreachStatus = outreachStatus;
+    if (registeredForElc2026 === "true") where.registeredForElc2026 = true;
+    if (registeredForElc2026 === "false") where.registeredForElc2026 = false;
+    if (suppressOutreach === "true") where.suppressOutreach = true;
+    if (suppressOutreach === "false") where.suppressOutreach = false;
+    if (doNotContact === "true") where.doNotContact = true;
+    if (doNotContact === "false") where.doNotContact = false;
+    if (outreachEligible === "true") {
+      where.registeredForElc2026 = false;
+      where.suppressOutreach = false;
+      where.doNotContact = false;
+    }
     if (tag) {
       where.tags = {
         some: { tag: { name: tag } },

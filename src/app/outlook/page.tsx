@@ -23,6 +23,7 @@ export default function OutlookQueuePage() {
   const [drafted, setDrafted] = useState<(Contact & { message?: Message })[]>([]);
   const [sent, setSent] = useState<Contact[]>([]);
   const [loading, setLoading] = useState(true);
+  const [exporting, setExporting] = useState(false);
 
   useEffect(() => {
     Promise.all([
@@ -35,12 +36,39 @@ export default function OutlookQueuePage() {
     });
   }, []);
 
+  async function handleExportDraftedEml() {
+    if (drafted.length === 0) return;
+    setExporting(true);
+    try {
+      const res = await fetch("/api/export/eml-batch", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ contactIds: drafted.map((c) => c.id) }),
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.error || "Export failed");
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `ELC_Outreach_EML_Batch_${new Date().toISOString().slice(0, 10)}.zip`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      alert(err instanceof Error ? err.message : "Export failed");
+    } finally {
+      setExporting(false);
+    }
+  }
+
   return (
     <div className="space-y-8">
       <div>
         <h1 className="text-2xl font-bold text-slate-900">Outlook Queue</h1>
         <p className="mt-1 text-slate-600">
-          Review drafted and sent messages. Create Outlook drafts from Message Studio.
+          Review drafted and sent messages. Export .eml files to open in Outlook and send manually.
         </p>
       </div>
 
@@ -62,27 +90,38 @@ export default function OutlookQueuePage() {
               </Link>
             </div>
           ) : (
-            <ul className="mt-4 space-y-2">
-              {drafted.map((c) => (
-                <li
-                  key={c.id}
-                  className="flex items-center justify-between rounded-lg border border-slate-100 p-3"
+            <>
+              <div className="mt-2 flex gap-2">
+                <button
+                  onClick={handleExportDraftedEml}
+                  disabled={exporting}
+                  className="rounded-lg bg-[#00356b] px-3 py-1.5 text-sm font-medium text-white hover:bg-[#286dc0] disabled:opacity-50"
                 >
-                  <div>
-                    <p className="font-medium">
-                      {c.firstName} {c.lastName}
-                    </p>
-                    <p className="text-sm text-slate-600">{c.email}</p>
-                  </div>
-                  <Link
-                    href={`/studio?contact=${c.id}`}
-                    className="text-sm font-medium text-[#00356b] hover:underline"
+                  {exporting ? "Exporting…" : "Export all as .eml (zip)"}
+                </button>
+              </div>
+              <ul className="mt-4 space-y-2">
+                {drafted.map((c) => (
+                  <li
+                    key={c.id}
+                    className="flex items-center justify-between rounded-lg border border-slate-100 p-3"
                   >
-                    Open in Studio
-                  </Link>
-                </li>
-              ))}
-            </ul>
+                    <div>
+                      <p className="font-medium">
+                        {c.firstName} {c.lastName}
+                      </p>
+                      <p className="text-sm text-slate-600">{c.email}</p>
+                    </div>
+                    <Link
+                      href={`/studio?contact=${c.id}`}
+                      className="text-sm font-medium text-[#00356b] hover:underline"
+                    >
+                      Open in Studio
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </>
           )}
         </div>
         <div className="rounded-xl border border-slate-200 bg-white p-6">
@@ -117,9 +156,9 @@ export default function OutlookQueuePage() {
       </div>
 
       <div className="rounded-xl border border-slate-200 bg-white p-6">
-        <h2 className="font-semibold text-slate-900">Export for mail merge</h2>
+        <h2 className="font-semibold text-slate-900">Export options</h2>
         <p className="mt-1 text-sm text-slate-600">
-          Fallback: export drafted or sent contacts to CSV for manual mail merge.
+          .eml files can be opened in Outlook and sent manually from your Yale account. No OAuth required.
         </p>
         <div className="mt-4 flex gap-2">
           <a

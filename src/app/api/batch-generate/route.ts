@@ -8,13 +8,6 @@ import {
 
 export async function POST(request: NextRequest) {
   try {
-    if (!process.env.OPENAI_API_KEY) {
-      return NextResponse.json(
-        { error: "OpenAI API key not configured" },
-        { status: 500 }
-      );
-    }
-
     const body = await request.json();
     const {
       contactIds,
@@ -176,8 +169,16 @@ export async function POST(request: NextRequest) {
     });
   } catch (error) {
     console.error("Error batch generating:", error);
+    const message =
+      error instanceof Error ? error.message : "Failed to batch generate emails";
+    const isConfigError =
+      message.includes("OPENAI_API_KEY") || message.includes("401");
     return NextResponse.json(
-      { error: "Failed to batch generate emails" },
+      {
+        error: isConfigError
+          ? "OpenAI is not configured. Add OPENAI_API_KEY to .env and restart the server. Get a key at https://platform.openai.com/api-keys"
+          : message,
+      },
       { status: 500 }
     );
   }

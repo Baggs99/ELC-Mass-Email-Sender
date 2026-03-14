@@ -121,9 +121,14 @@ John,Smith,john@nonprofit.org,Education Now,Director,,Yes,Bringing 5 attendees`}
         </a>
       </div>
 
-      <Link href="/contacts" className="text-sm font-medium text-[#00356b] hover:underline">
-        View contacts →
-      </Link>
+      <div className="flex flex-wrap gap-4">
+        <Link href="/upload/combined-lead" className="text-sm font-medium text-[#00356b] hover:underline">
+          ELC combined lead import (with registrant suppression) →
+        </Link>
+        <Link href="/contacts" className="text-sm font-medium text-[#00356b] hover:underline">
+          View contacts →
+        </Link>
+      </div>
     </div>
   );
 }

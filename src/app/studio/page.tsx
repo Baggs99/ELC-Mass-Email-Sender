@@ -168,7 +168,15 @@ function StudioContent() {
     const token = outlookToken ?? (typeof window !== "undefined" ? sessionStorage.getItem("outlook_token") : null);
     if (!token) {
       const res = await fetch("/api/outlook/auth");
-      const { authUrl } = await res.json();
+      const data = await res.json();
+      const authUrl = data.authUrl;
+      if (!res.ok || !authUrl) {
+        setMessage({
+          type: "error",
+          text: data.error || "Outlook is not configured. Add AZURE_CLIENT_ID and AZURE_CLIENT_SECRET to .env",
+        });
+        return;
+      }
       window.location.href = authUrl;
       return;
     }
@@ -203,6 +211,39 @@ function StudioContent() {
     navigator.clipboard.writeText(text);
     setMessage({ type: "success", text: "Copied" });
   };
+
+  async function handleDownloadEml() {
+    if (!selected || !subject || !body) return;
+    const emailMsg = messages.find((m) => m.channel === "email");
+    try {
+      const res = await fetch("/api/export/eml", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          to: selected.email,
+          subject,
+          body,
+          format: "text",
+          messageId: emailMsg?.id,
+          markExported: !!emailMsg?.id,
+        }),
+      });
+      if (!res.ok) throw new Error("Export failed");
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `ELC_Invite_${selected.lastName}_${selected.firstName}.eml`;
+      a.click();
+      URL.revokeObjectURL(url);
+      setMessage({ type: "success", text: "Downloaded .eml — open in Outlook to send" });
+    } catch (err) {
+      setMessage({
+        type: "error",
+        text: err instanceof Error ? err.message : "Download failed",
+      });
+    }
+  }
 
   return (
     <div className="space-y-6">
@@ -331,12 +372,22 @@ function StudioContent() {
                   Copy LinkedIn
                 </button>
                 <button
+                  onClick={handleDownloadEml}
+                  disabled={!subject || !body}
+                  className="rounded-lg bg-[#00356b] px-4 py-2 text-sm font-medium text-white hover:bg-[#286dc0] disabled:opacity-50"
+                >
+                  Download .eml
+                </button>
+                <button
                   onClick={handleOutlookDraft}
-                  className="rounded-lg bg-[#0078d4] px-4 py-2 text-sm font-medium text-white hover:bg-[#106ebe]"
+                  className="rounded-lg border border-[#0078d4] px-4 py-2 text-sm font-medium text-[#0078d4] hover:bg-blue-50"
                 >
                   {outlookToken ? "Create Outlook draft" : "Connect Outlook"}
                 </button>
               </div>
+              <p className="mt-2 text-xs text-slate-500">
+                Download .eml files to open in Outlook and send manually from your Yale account. No OAuth required.
+              </p>
             </>
           )}
         </div>

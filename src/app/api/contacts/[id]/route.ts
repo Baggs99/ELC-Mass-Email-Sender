@@ -69,6 +69,17 @@ export async function PATCH(
         lastContactedAt: rest.lastContactedAt ? new Date(rest.lastContactedAt) : null,
       }),
       ...(rest.responseNotes !== undefined && { responseNotes: rest.responseNotes }),
+      ...(rest.suppressOutreach !== undefined && { suppressOutreach: rest.suppressOutreach }),
+      ...(rest.doNotContact !== undefined && { doNotContact: rest.doNotContact }),
+      ...(rest.registeredForElc2026 !== undefined && {
+        registeredForElc2026: rest.registeredForElc2026,
+      }),
+      ...(rest.outreachStatus !== undefined && { outreachStatus: rest.outreachStatus }),
+      ...(rest.sourceList !== undefined && { sourceList: rest.sourceList }),
+      ...(rest.contactClass !== undefined && { contactClass: rest.contactClass }),
+      ...(rest.needsManualReview !== undefined && {
+        needsManualReview: rest.needsManualReview,
+      }),
     };
 
     if (tagIds !== undefined && Array.isArray(tagIds)) {

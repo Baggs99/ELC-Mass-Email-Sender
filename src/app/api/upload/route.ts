@@ -15,6 +15,10 @@ const COLUMN_MAP: Record<string, string> = {
   fullname: "fullName",
   full_name: "fullName",
   email: "email",
+  email_primary: "email",
+  "email primary": "email",
+  email_secondary: "emailSecondary",
+  "email secondary": "emailSecondary",
   organization: "organization",
   organisation: "organization",
   title: "title",
@@ -106,9 +110,9 @@ export async function POST(request: NextRequest) {
 
       for (const row of rows) {
         const mapped = mapRow(row);
-        const firstName = mapped.firstName ?? mapped["First Name"];
-        const lastName = mapped.lastName ?? mapped["Last Name"];
-        const email = mapped.email ?? mapped["Email"];
+        const firstName = mapped.firstName ?? mapped.fullName ?? mapped.organization ?? mapped["First Name"];
+        const lastName = mapped.lastName ?? mapped["Last Name"] ?? (firstName ? "Contact" : null);
+        const email = mapped.email ?? mapped.emailSecondary ?? mapped["Email"];
 
         if (!firstName || !lastName || !email) {
           skipped++;

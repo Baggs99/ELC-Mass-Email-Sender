@@ -17,6 +17,7 @@ export default function BatchPage() {
   const [loading, setLoading] = useState(true);
   const [generating, setGenerating] = useState(false);
   const [includeLinkedIn, setIncludeLinkedIn] = useState(true);
+  const [includeSuppressed, setIncludeSuppressed] = useState(false);
   const [templateType, setTemplateType] = useState("warm_professional");
   const [result, setResult] = useState<{
     total: number;
@@ -25,11 +26,12 @@ export default function BatchPage() {
   } | null>(null);
 
   useEffect(() => {
-    fetch("/api/contacts")
+    const url = includeSuppressed ? "/api/contacts" : "/api/contacts?outreachEligible=true";
+    fetch(url)
       .then((r) => r.json())
       .then(setContacts)
       .finally(() => setLoading(false));
-  }, []);
+  }, [includeSuppressed]);
 
   const notContacted = contacts.filter((c) => c.outreachStatus === "not_contacted");
 
@@ -89,6 +91,14 @@ export default function BatchPage() {
               onChange={(e) => setIncludeLinkedIn(e.target.checked)}
             />
             <span className="text-sm">Include LinkedIn messages</span>
+          </label>
+          <label className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              checked={includeSuppressed}
+              onChange={(e) => setIncludeSuppressed(e.target.checked)}
+            />
+            <span className="text-sm">Include suppressed (registered / do not contact)</span>
           </label>
           <div>
             <label className="mb-1 block text-xs text-slate-600">Template</label>

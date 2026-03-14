@@ -1,13 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
-import OpenAI from "openai";
+import { openai } from "@/lib/openai/serverClient";
 import {
   LEAD_CATEGORIES,
   computeRelevanceScore,
   isGroupLeaderTitle,
 } from "@/lib/leadFinder";
-
-const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
 
 const ROLE_EXAMPLES = [
   "Professor of Education Policy",
@@ -22,12 +20,6 @@ const ROLE_EXAMPLES = [
 
 export async function POST(request: NextRequest) {
   try {
-    if (!process.env.OPENAI_API_KEY) {
-      return NextResponse.json(
-        { error: "OpenAI API key not configured" },
-        { status: 500 }
-      );
-    }
 
     const body = await request.json();
     const { institutionOrOrg, category, limit = 5 } = body;
