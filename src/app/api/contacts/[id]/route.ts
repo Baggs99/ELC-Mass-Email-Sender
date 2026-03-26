@@ -80,6 +80,28 @@ export async function PATCH(
       ...(rest.needsManualReview !== undefined && {
         needsManualReview: rest.needsManualReview,
       }),
+      ...(rest.inferredFirstName !== undefined && { inferredFirstName: rest.inferredFirstName }),
+      ...(rest.inferredLastName !== undefined && { inferredLastName: rest.inferredLastName }),
+      ...(rest.inferredTitle !== undefined && { inferredTitle: rest.inferredTitle }),
+      ...(rest.inferredProfileUrl !== undefined && { inferredProfileUrl: rest.inferredProfileUrl }),
+      ...(rest.personalizationConfidence !== undefined && {
+        personalizationConfidence: rest.personalizationConfidence,
+      }),
+      ...(rest.personalizationSummary !== undefined && {
+        personalizationSummary: rest.personalizationSummary,
+      }),
+      ...(rest.personalizationSource !== undefined && {
+        personalizationSource: rest.personalizationSource,
+      }),
+      ...(rest.clearInferred === true && {
+        inferredFirstName: null,
+        inferredLastName: null,
+        inferredTitle: null,
+        inferredProfileUrl: null,
+        personalizationConfidence: null,
+        personalizationSummary: null,
+        personalizationSource: null,
+      }),
     };
 
     if (tagIds !== undefined && Array.isArray(tagIds)) {

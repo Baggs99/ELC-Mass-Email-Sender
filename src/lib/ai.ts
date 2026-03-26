@@ -12,6 +12,20 @@ export interface ContactForAI {
   notes?: string | null;
   isGroupLeader?: boolean;
   personalizedAngle?: string | null;
+  /** When set, used for greeting and personalization (from research/inferred). */
+  personalizationConfidence?: number | null;
+  personalizationSummary?: string | null;
+  inferredFirstName?: string | null;
+  inferredLastName?: string | null;
+  inferredTitle?: string | null;
+}
+
+/** Effective recipient info for generation (after confidence + override logic). */
+export interface RecipientPersonalization {
+  effectiveFirstName: string;
+  greetingLabel: string;
+  personalizationSentence: string | null;
+  confidence: number;
 }
 
 export interface SessionForAI {
@@ -48,6 +62,38 @@ const TEMPLATE_PROMPTS: Record<TemplateType, string> = {
     "Use a gentle, respectful follow-up tone. Reference prior outreach. Brief reminder.",
 };
 
+/** Compute effective greeting and personalization from contact + optional inferred/research. */
+export function buildRecipientPersonalization(contact: ContactForAI): RecipientPersonalization {
+  const confidence = contact.personalizationConfidence ?? 0;
+  const manualAngle = contact.personalizedAngle?.trim();
+  const summary = contact.personalizationSummary?.trim();
+
+  let effectiveFirstName: string;
+  let greetingLabel: string;
+
+  if (confidence >= 0.8) {
+    effectiveFirstName = contact.inferredFirstName?.trim() || contact.firstName?.trim() || "there";
+    greetingLabel = effectiveFirstName === "there" ? "there" : effectiveFirstName;
+  } else if (confidence >= 0.55) {
+    effectiveFirstName = contact.inferredFirstName?.trim() || contact.firstName?.trim() || "there";
+    greetingLabel = effectiveFirstName === "there" ? "there" : effectiveFirstName;
+  } else {
+    effectiveFirstName = "there";
+    const org = contact.organization?.trim();
+    greetingLabel = org ? `${org} team` : "there";
+  }
+
+  const personalizationSentence =
+    manualAngle || (summary && confidence >= 0.55 ? summary : null);
+
+  return {
+    effectiveFirstName: effectiveFirstName || "there",
+    greetingLabel,
+    personalizationSentence: personalizationSentence || null,
+    confidence,
+  };
+}
+
 export async function generateEmail(
   contact: ContactForAI,
   outreachType: "individual" | "group_leader",
@@ -61,9 +107,13 @@ export async function generateEmail(
     description: string;
   },
   templateType: TemplateType = "warm_professional",
-  isFollowUp = false
+  isFollowUp = false,
+  recipientPersonalization?: RecipientPersonalization
 ): Promise<{ subjectLine: string; emailBody: string; signature: string }> {
-  const systemPrompt = `You are helping Dan Baglini organize the ${eventMeta.name} at Yale SOM. Generate personalized outreach emails that feel like thoughtful, personal invitations—never spammy, salesy, or robotic.`;
+  const personalization =
+    recipientPersonalization ?? buildRecipientPersonalization(contact);
+
+  const systemPrompt = `You are helping Dan Baglini organize the ${eventMeta.name} at Yale SOM. Generate personalized outreach emails that feel like thoughtful, personal invitations. Never spammy, salesy, or robotic. Do NOT use em dashes (use a comma or rephrase instead).`;
 
   const typeContext =
     outreachType === "group_leader"
@@ -76,9 +126,19 @@ export async function generateEmail(
   const keynoteContext = keynote
     ? `\nRelevant keynote to mention: ${keynote.speakerName}${keynote.title ? ` (${keynote.title})` : ""}`
     : "";
-  const angleContext = contact.personalizedAngle
-    ? `\nPersonalized angle to use: ${contact.personalizedAngle}`
-    : "";
+
+  const greetingInstruction =
+    personalization.greetingLabel === "there"
+      ? 'Start with "Hi there!"'
+      : personalization.greetingLabel.includes(" team")
+        ? `Start with "Hi ${personalization.greetingLabel}!"`
+        : `Start with "Hi ${personalization.effectiveFirstName}!"`;
+
+  const angleContext = personalization.personalizationSentence
+    ? `\nUse this EXACT personalization sentence (one sentence only): ${personalization.personalizationSentence}`
+    : contact.personalizedAngle
+      ? `\nPersonalized angle to use: ${contact.personalizedAngle}`
+      : "\nWrite ONE short personalization sentence referencing their organization or role. Do NOT start with 'Given your role as'. Keep it natural and specific if you have context.";
 
   const contactContext = `
 Contact: ${contact.firstName} ${contact.lastName}
@@ -96,7 +156,7 @@ ${keynoteContext}
     ? "\nThis is a FOLLOW-UP. Reference that you reached out before. Keep it brief and respectful."
     : "";
 
-  const userPrompt = `Generate a personalized outreach email that invites the recipient to the Yale Education Leadership Conference. ${typeContext}
+  const userPrompt = `Generate a personalized outreach email for the Yale Education Leadership Conference. ${typeContext}
 ${TEMPLATE_PROMPTS[templateType]}
 ${followUpNote}
 
@@ -106,37 +166,36 @@ Conference: ${eventMeta.name}
 Date: ${eventMeta.date}
 Location: ${eventMeta.location}
 Address: ${eventMeta.address}
-Description: ${eventMeta.description}
 
-EMAIL STRUCTURE (follow this order exactly):
+REQUIRED STRUCTURE (follow exactly):
 
-1. INTRODUCTION: Start with "Dear Dr. [LastName]," (or "Dear [FirstName]," if a doctor title is not appropriate). Then introduce Dan Baglini and invite them to the conference in 2-3 sentences. When you say "Yale School of Management" in the same sentence, drop "Yale" from the conference name to avoid repetition—use "Education Leadership Conference at the Yale School of Management" not "Yale Education Leadership Conference at the Yale School of Management." Example: "My name is Dan Baglini and I'm part of the team organizing the Education Leadership Conference at the Yale School of Management. I'm reaching out to personally invite you to attend this year's conference on [Date] at [Location]."
+1. GREETING: Do NOT use "Dear". ${greetingInstruction} Always use "Hi" and always end the greeting with an exclamation point.
 
-2. PERSONALIZATION SENTENCE: Add exactly ONE short sentence that references the recipient's organization, role, or work. It should feel natural and authentic. Examples: "I came across the work [Organization] is doing and thought this discussion might resonate with your work." or "Given your leadership at [Organization], I thought you might enjoy connecting with others thinking about similar challenges in K–12 education."
+2. INTRODUCTION: Immediately introduce Dan and the invitation. Example: "My name is Dan Baglini and I'm part of the team organizing the Education Leadership Conference at the Yale School of Management. I'm reaching out to personally invite you to attend this year's conference on [Date] at [Location]." Use "Education Leadership Conference at the Yale School of Management" (not "Yale Education Leadership Conference").
 
-3. CONFERENCE DESCRIPTION: One brief sentence describing what the conference offers. Example: "The conference brings together educators, policymakers, nonprofit leaders, and private-sector partners to discuss practical solutions for improving K–12 education systems."
+3. PERSONALIZATION: Exactly ONE short sentence. If a specific personalization sentence was provided above, use it. Otherwise reference their organization or mission. Natural and authentic. Do NOT start with "Given your role as". Do not use em dashes.
 
-4. SESSION HIGHLIGHT: If a relevant session is provided, introduce it. Example: "Given your role as [Title] at [Organization], I thought you might find particular value in our session titled: '[Session Title].' Briefly explain what the session covers (1-2 sentences). If no session is provided, briefly describe the conference program or key themes instead.
+4. CONFERENCE DESCRIPTION: One sentence. "The conference brings together educators, policymakers, nonprofit leaders, and private-sector partners to discuss practical solutions for the U.S. and the world's most pressing and complex educational challenges."
 
-5. CALL TO ACTION: Provide links clearly. Use exactly this format:
+5. SESSION RECOMMENDATION: If a session is provided, do NOT say "Given your role as...". Say: "I think you'll find particular value in our session titled: '[Session Title].'" Then one sentence explaining what the session covers. If no session, briefly describe the conference program instead.
+
+6. LINKS: Use exactly this format (plain text with arrow, no markdown [text](url)):
 "You can purchase tickets here:
 Ticket purchase → https://ereg.som.yale.edu/ELC-2026
 
 You can learn more about the conference here:
 More information → https://yaleeducationconference.com/"
 
-6. CLOSING: Strong, welcoming close. Do NOT use "I hope you might be able to join us"—it's weak. Use something confident and warm instead. Examples: "We'd love to have you there." / "I hope to see you there." / "It would be a pleasure to welcome you to Evans Hall." / "Looking forward to the possibility of welcoming you." End with "Very respectfully,"
+7. CLOSING: Use exactly: "We'd love to have you there." Then "Very respectfully," (lowercase r). Do NOT include Dan's name or signature in emailBody—it will be appended automatically.
 
-IMPORTANT:
-- Do NOT include Dan's name or signature in emailBody—it will be appended automatically. End emailBody with "Very respectfully," only.
-- Use "Very respectfully," (lowercase 'r') not "Very Respectfully".
-- Keep the email 120–180 words. Short paragraphs. Warm, professional, personal-invitation tone. Avoid corporate marketing language.
-- Use available variables: FirstName, LastName, Organization, Role, SessionTitle where natural.
+STYLE: Warm, conversational, professional. Not corporate, not robotic, not overly formal. Short paragraphs. 120–170 words. Avoid: "Given your role as", "It would be our honor", "We would be delighted". Prefer natural language.
+
+SUBJECT LINE: You must use exactly: "Invitation to the Yale Education Leadership Conference". Do not generate any other subject line.
 
 Respond with ONLY valid JSON (no markdown):
 {
-  "subjectLine": "...",
-  "emailBody": "Dear Dr. [LastName],\\n\\nMy name is Dan Baglini and I'm part of the team organizing the Education Leadership Conference at the Yale School of Management...\\n\\n[ONE personalization sentence]\\n\\n[Conference description]\\n\\n[Session highlight]\\n\\n[Links as specified]\\n\\n[Strong closing—e.g. We'd love to have you there.]\\n\\nVery respectfully,",
+  "subjectLine": "Invitation to the Yale Education Leadership Conference",
+  "emailBody": "Hi [FirstName or greeting]!\\n\\nMy name is Dan Baglini and I'm part of the team organizing the Education Leadership Conference at the Yale School of Management...\\n\\n[ONE personalization sentence]\\n\\n[Conference description]\\n\\n[Session recommendation]\\n\\n[Links exactly as specified above]\\n\\nWe'd love to have you there.\\n\\nVery respectfully,",
   "signature": "Dan Baglini\\nYale School of Management"
 }`;
 
@@ -157,9 +216,12 @@ Respond with ONLY valid JSON (no markdown):
   if (jsonMatch) jsonStr = jsonMatch[1].trim();
 
   const parsed = JSON.parse(jsonStr);
+  const canonicalSubject = "Invitation to the Yale Education Leadership Conference";
+  let emailBody = parsed.emailBody || "";
+  emailBody = emailBody.replace(/\u2014/g, "-").replace(/\u2013/g, "-");
   return {
-    subjectLine: parsed.subjectLine || `Invitation: ${eventMeta.name}`,
-    emailBody: parsed.emailBody || "",
+    subjectLine: canonicalSubject,
+    emailBody,
     signature: parsed.signature || "Dan Baglini\nYale School of Management",
   };
 }

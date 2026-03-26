@@ -14,6 +14,14 @@ interface Contact {
   isGroupLeader: boolean;
   relevantSession: { title: string } | null;
   relevantKeynote: { speakerName: string } | null;
+  inferredFirstName?: string | null;
+  inferredLastName?: string | null;
+  inferredTitle?: string | null;
+  inferredProfileUrl?: string | null;
+  personalizationConfidence?: number | null;
+  personalizationSummary?: string | null;
+  personalizationSource?: string | null;
+  personalizedAngle?: string | null;
 }
 
 interface Message {
@@ -29,16 +37,24 @@ function StudioContent() {
 
   const [contacts, setContacts] = useState<Contact[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(preSelectId);
+  const [contactDetail, setContactDetail] = useState<Contact | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
   const [loading, setLoading] = useState(true);
   const [generating, setGenerating] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [researchLoading, setResearchLoading] = useState(false);
   const [outlookToken, setOutlookToken] = useState<string | null>(null);
   const [templateType, setTemplateType] = useState<string>("warm_professional");
   const [subject, setSubject] = useState("");
   const [body, setBody] = useState("");
   const [linkedIn, setLinkedIn] = useState("");
   const [message, setMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
+  const [showOverrides, setShowOverrides] = useState(false);
+  const [overrideFirstName, setOverrideFirstName] = useState("");
+  const [overrideLastName, setOverrideLastName] = useState("");
+  const [overrideTitle, setOverrideTitle] = useState("");
+  const [overridePersonalizationNote, setOverridePersonalizationNote] = useState("");
+  const [overrideSourceUrl, setOverrideSourceUrl] = useState("");
 
   useEffect(() => {
     if (preSelectId) setSelectedId(preSelectId);
@@ -65,11 +81,28 @@ function StudioContent() {
   useEffect(() => {
     if (selectedId) {
       fetchMessagesForContact(selectedId);
+      fetch(`/api/contacts/${selectedId}`)
+        .then((r) => r.json())
+        .then((c) => {
+          setContactDetail(c);
+          setOverrideFirstName(c.inferredFirstName ?? "");
+          setOverrideLastName(c.inferredLastName ?? "");
+          setOverrideTitle(c.inferredTitle ?? "");
+          setOverridePersonalizationNote(c.personalizedAngle ?? "");
+          setOverrideSourceUrl(c.inferredProfileUrl ?? "");
+        })
+        .catch(() => setContactDetail(null));
     } else {
+      setContactDetail(null);
       setSubject("");
       setBody("");
       setLinkedIn("");
       setMessages([]);
+      setOverrideFirstName("");
+      setOverrideLastName("");
+      setOverrideTitle("");
+      setOverridePersonalizationNote("");
+      setOverrideSourceUrl("");
     }
   }, [selectedId]);
 
@@ -132,6 +165,143 @@ function StudioContent() {
       });
     } finally {
       setGenerating(false);
+    }
+  }
+
+  async function handleResearchRecipient() {
+    if (!selectedId) return;
+    setResearchLoading(true);
+    setMessage(null);
+    try {
+      const res = await fetch(`/api/contacts/${selectedId}/research`, { method: "POST" });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Research failed");
+      const updated = await fetch(`/api/contacts/${selectedId}`).then((r) => r.json());
+      setContactDetail(updated);
+      setOverrideFirstName(updated.inferredFirstName ?? "");
+      setOverrideLastName(updated.inferredLastName ?? "");
+      setOverrideTitle(updated.inferredTitle ?? "");
+      setOverridePersonalizationNote(updated.personalizedAngle ?? "");
+      setOverrideSourceUrl(updated.inferredProfileUrl ?? "");
+      setContacts((prev) =>
+        prev.map((c) => (c.id === selectedId ? { ...c, ...updated } : c))
+      );
+      setMessage({ type: "success", text: "Recipient research updated." });
+    } catch (err) {
+      setMessage({
+        type: "error",
+        text: err instanceof Error ? err.message : "Research failed",
+      });
+    } finally {
+      setResearchLoading(false);
+    }
+  }
+
+  async function handleRegenerateWithPersonalization() {
+    if (!selectedId) return;
+    const conf = contactDetail?.personalizationConfidence ?? 0;
+    const hasNote = (contactDetail?.personalizedAngle ?? "").trim().length > 0;
+    const hasSummary = (contactDetail?.personalizationSummary ?? "").trim().length > 0;
+    if (conf < 0.55 && !hasNote && !hasSummary) {
+      setResearchLoading(true);
+      try {
+        await fetch(`/api/contacts/${selectedId}/research`, { method: "POST" });
+        const updated = await fetch(`/api/contacts/${selectedId}`).then((r) => r.json());
+        setContactDetail(updated);
+        setOverrideFirstName(updated.inferredFirstName ?? "");
+        setOverrideLastName(updated.inferredLastName ?? "");
+        setOverrideTitle(updated.inferredTitle ?? "");
+        setOverridePersonalizationNote(updated.personalizedAngle ?? "");
+        setOverrideSourceUrl(updated.inferredProfileUrl ?? "");
+      } finally {
+        setResearchLoading(false);
+      }
+    }
+    await handleGenerate();
+  }
+
+  async function handleApproveMatch() {
+    if (!selectedId || !contactDetail) return;
+    const first = (contactDetail.inferredFirstName ?? contactDetail.firstName ?? "").trim();
+    const last = (contactDetail.inferredLastName ?? contactDetail.lastName ?? "").trim();
+    const title = (contactDetail.inferredTitle ?? contactDetail.title ?? "").trim();
+    if (!first && !last) return;
+    setSaving(true);
+    try {
+      const res = await fetch(`/api/contacts/${selectedId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          firstName: first || contactDetail.firstName,
+          lastName: last || contactDetail.lastName,
+          title: title || contactDetail.title,
+        }),
+      });
+      const updated = await res.json();
+      setContactDetail(updated);
+      setContacts((prev) =>
+        prev.map((c) => (c.id === selectedId ? { ...c, ...updated } : c))
+      );
+      setMessage({ type: "success", text: "Contact name/title updated from match." });
+    } catch {
+      setMessage({ type: "error", text: "Failed to approve match" });
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleSaveOverrides() {
+    if (!selectedId) return;
+    setSaving(true);
+    try {
+      const res = await fetch(`/api/contacts/${selectedId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          inferredFirstName: overrideFirstName.trim() || null,
+          inferredLastName: overrideLastName.trim() || null,
+          inferredTitle: overrideTitle.trim() || null,
+          personalizedAngle: overridePersonalizationNote.trim() || null,
+          inferredProfileUrl: overrideSourceUrl.trim() || null,
+        }),
+      });
+      const updated = await res.json();
+      setContactDetail(updated);
+      setContacts((prev) =>
+        prev.map((c) => (c.id === selectedId ? { ...c, ...updated } : c))
+      );
+      setMessage({ type: "success", text: "Overrides saved." });
+    } catch {
+      setMessage({ type: "error", text: "Failed to save overrides" });
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleClearInferred() {
+    if (!selectedId) return;
+    setSaving(true);
+    try {
+      const res = await fetch(`/api/contacts/${selectedId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ clearInferred: true }),
+      });
+      const updated = await res.json();
+      setContactDetail(updated);
+      setOverrideFirstName("");
+      setOverrideLastName("");
+      setOverrideTitle("");
+      setOverridePersonalizationNote(updated.personalizedAngle ?? "");
+      setOverrideSourceUrl("");
+      setContacts((prev) =>
+        prev.map((c) => (c.id === selectedId ? { ...c, ...updated } : c))
+      );
+      setMessage({ type: "success", text: "Inferred match cleared." });
+    } catch {
+      setMessage({ type: "error", text: "Failed to clear inferred match" });
+    } finally {
+      setSaving(false);
     }
   }
 
@@ -304,6 +474,143 @@ function StudioContent() {
           >
             {generating ? "Generating…" : "Generate"}
           </button>
+
+          {selected && (
+            <div className="mt-4 rounded-xl border border-slate-200 bg-white p-4">
+              <h2 className="mb-3 font-medium text-slate-900">Recipient personalization</h2>
+              {!contactDetail ? (
+                <p className="text-sm text-slate-500">Loading…</p>
+              ) : (
+                <>
+                  <div className="space-y-1.5 text-sm">
+                    <p>
+                      <span className="text-slate-500">Resolved name:</span>{" "}
+                      {contactDetail.inferredFirstName || contactDetail.inferredLastName
+                        ? [contactDetail.inferredFirstName, contactDetail.inferredLastName].filter(Boolean).join(" ")
+                        : "—"}
+                    </p>
+                    <p>
+                      <span className="text-slate-500">Title:</span>{" "}
+                      {contactDetail.inferredTitle ?? contactDetail.title ?? "—"}
+                    </p>
+                    <p>
+                      <span className="text-slate-500">Institution:</span>{" "}
+                      {contactDetail.organization ?? "—"}
+                    </p>
+                    {contactDetail.personalizationConfidence != null && (
+                      <p>
+                        <span className="text-slate-500">Confidence:</span>{" "}
+                        {Math.round(contactDetail.personalizationConfidence * 100)}%
+                      </p>
+                    )}
+                    {contactDetail.inferredProfileUrl && (
+                      <p>
+                        <a
+                          href={contactDetail.inferredProfileUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-[#00356b] hover:underline"
+                        >
+                          Source
+                        </a>
+                      </p>
+                    )}
+                    {(contactDetail.personalizationSummary || contactDetail.personalizedAngle) && (
+                      <p className="rounded bg-slate-50 p-2 text-slate-700">
+                        {contactDetail.personalizedAngle?.trim()
+                          ? contactDetail.personalizedAngle
+                          : contactDetail.personalizationSummary ?? ""}
+                      </p>
+                    )}
+                  </div>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={handleResearchRecipient}
+                      disabled={researchLoading}
+                      className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium hover:bg-slate-50 disabled:opacity-50"
+                    >
+                      {researchLoading ? "Researching…" : "Research recipient"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleRegenerateWithPersonalization}
+                      disabled={generating}
+                      className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium hover:bg-slate-50 disabled:opacity-50"
+                    >
+                      Regenerate with personalization
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleApproveMatch}
+                      disabled={saving || (!contactDetail.inferredFirstName && !contactDetail.inferredLastName)}
+                      className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium hover:bg-slate-50 disabled:opacity-50"
+                    >
+                      Approve match
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setShowOverrides((v) => !v)}
+                      className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium hover:bg-slate-50"
+                    >
+                      {showOverrides ? "Hide overrides" : "Edit personalization"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleClearInferred}
+                      disabled={saving}
+                      className="rounded-lg border border-red-200 px-3 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50 disabled:opacity-50"
+                    >
+                      Clear inferred match
+                    </button>
+                  </div>
+                  {showOverrides && (
+                    <div className="mt-4 space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-3">
+                      <input
+                        placeholder="First name"
+                        value={overrideFirstName}
+                        onChange={(e) => setOverrideFirstName(e.target.value)}
+                        className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
+                      />
+                      <input
+                        placeholder="Last name"
+                        value={overrideLastName}
+                        onChange={(e) => setOverrideLastName(e.target.value)}
+                        className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
+                      />
+                      <input
+                        placeholder="Title"
+                        value={overrideTitle}
+                        onChange={(e) => setOverrideTitle(e.target.value)}
+                        className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
+                      />
+                      <textarea
+                        placeholder="Personalization note (used in email)"
+                        value={overridePersonalizationNote}
+                        onChange={(e) => setOverridePersonalizationNote(e.target.value)}
+                        rows={2}
+                        className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
+                      />
+                      <input
+                        placeholder="Source URL"
+                        value={overrideSourceUrl}
+                        onChange={(e) => setOverrideSourceUrl(e.target.value)}
+                        className="w-full rounded border border-slate-300 px-2 py-1.5 text-sm"
+                      />
+                      <button
+                        type="button"
+                        onClick={handleSaveOverrides}
+                        disabled={saving}
+                        className="rounded-lg bg-[#00356b] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#286dc0] disabled:opacity-50"
+                      >
+                        Save overrides
+                      </button>
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+          )}
         </div>
 
         <div className="space-y-4 lg:col-span-2">

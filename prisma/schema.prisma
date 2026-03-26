@@ -108,6 +108,14 @@ model Contact {
   registrationMatchValue String?
   registrationDate       String?
   suppressOutreach       Boolean   @default(false)
+  // Recipient personalization (inferred from email/org or research)
+  inferredFirstName      String?
+  inferredLastName       String?
+  inferredTitle          String?
+  inferredProfileUrl     String?
+  personalizationConfidence Float?
+  personalizationSummary String?
+  personalizationSource  String?
 }
 
 model ContactTag {

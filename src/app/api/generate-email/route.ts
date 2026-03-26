@@ -3,6 +3,7 @@ import { prisma } from "@/lib/db";
 import {
   generateEmail,
   generateLinkedInMessage,
+  buildRecipientPersonalization,
   type TemplateType,
 } from "@/lib/ai";
 
@@ -50,21 +51,30 @@ export async function POST(request: NextRequest) {
     const session = contact.relevantSession;
     const keynote = contact.relevantKeynote;
 
+    const contactForAI = {
+      firstName: contact.firstName,
+      lastName: contact.lastName,
+      fullName: contact.fullName,
+      email: contact.email,
+      title: contact.title,
+      organization: contact.organization,
+      university: contact.university,
+      department: contact.department,
+      notes: contact.notes,
+      isGroupLeader: contact.isGroupLeader,
+      personalizedAngle: contact.personalizedAngle,
+      personalizationConfidence: contact.personalizationConfidence,
+      personalizationSummary: contact.personalizationSummary,
+      inferredFirstName: contact.inferredFirstName,
+      inferredLastName: contact.inferredLastName,
+      inferredTitle: contact.inferredTitle,
+    };
+
+    const recipientPersonalization = buildRecipientPersonalization(contactForAI);
+
     const [emailResult, linkedInMessage] = await Promise.all([
       generateEmail(
-        {
-          firstName: contact.firstName,
-          lastName: contact.lastName,
-          fullName: contact.fullName,
-          email: contact.email,
-          title: contact.title,
-          organization: contact.organization,
-          university: contact.university,
-          department: contact.department,
-          notes: contact.notes,
-          isGroupLeader: contact.isGroupLeader,
-          personalizedAngle: contact.personalizedAngle,
-        },
+        contactForAI,
         outreachType,
         session,
         keynote,
@@ -76,7 +86,8 @@ export async function POST(request: NextRequest) {
           description: eventMeta.generalDescription ?? "",
         },
         templateType as TemplateType,
-        isFollowUp
+        isFollowUp,
+        recipientPersonalization
       ),
       includeLinkedIn
         ? generateLinkedInMessage(

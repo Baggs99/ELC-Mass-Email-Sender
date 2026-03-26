@@ -20,7 +20,21 @@ function escapeHtmlAttr(text: string): string {
 }
 
 /**
- * Process a line: convert [text](url) to <a> and escape the rest.
+ * Wrap plain URLs (not already inside <a>) in anchor tags so they are clickable in Outlook.
+ */
+function wrapBareUrls(html: string): string {
+  const urlRegex = /(https?:\/\/[^\s<>"]+)/g;
+  const parts = html.split(/(<a\s[^>]*>[\s\S]*?<\/a>)/gi);
+  return parts
+    .map((part) => {
+      if (/^<a\s/i.test(part)) return part;
+      return part.replace(urlRegex, (url) => `<a href="${escapeHtmlAttr(url)}">${escapeHtml(url)}</a>`);
+    })
+    .join("");
+}
+
+/**
+ * Process a line: convert [text](url) to <a>, then wrap any remaining bare URLs.
  */
 function processLine(line: string): string {
   let result = "";
@@ -43,7 +57,7 @@ function processLine(line: string): string {
     result += c === "<" ? "&lt;" : c === ">" ? "&gt;" : c === "&" ? "&amp;" : c === '"' ? "&quot;" : c;
     i++;
   }
-  return result;
+  return wrapBareUrls(result);
 }
 
 /**

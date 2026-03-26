@@ -18,12 +18,20 @@ export default function BatchPage() {
   const [generating, setGenerating] = useState(false);
   const [includeLinkedIn, setIncludeLinkedIn] = useState(true);
   const [includeSuppressed, setIncludeSuppressed] = useState(false);
+  const [regenerateAll, setRegenerateAll] = useState(false);
   const [templateType, setTemplateType] = useState("warm_professional");
+  const [progress, setProgress] = useState<{
+    current: number;
+    total: number;
+    currentName: string;
+  } | null>(null);
   const [result, setResult] = useState<{
     total: number;
     succeeded: number;
     failed: number;
   } | null>(null);
+  const [downloading, setDownloading] = useState(false);
+  const [downloadError, setDownloadError] = useState<string | null>(null);
 
   useEffect(() => {
     const url = includeSuppressed ? "/api/contacts" : "/api/contacts?outreachEligible=true";
@@ -34,12 +42,13 @@ export default function BatchPage() {
   }, [includeSuppressed]);
 
   const notContacted = contacts.filter((c) => c.outreachStatus === "not_contacted");
+  const selectableContacts = regenerateAll ? contacts : notContacted;
 
   function toggleAll() {
-    if (selectedIds.size === notContacted.length) {
+    if (selectedIds.size === selectableContacts.length) {
       setSelectedIds(new Set());
     } else {
-      setSelectedIds(new Set(notContacted.map((c) => c.id)));
+      setSelectedIds(new Set(selectableContacts.map((c) => c.id)));
     }
   }
 
@@ -50,10 +59,35 @@ export default function BatchPage() {
     setSelectedIds(next);
   }
 
+  async function handleBulkDownload() {
+    setDownloading(true);
+    setDownloadError(null);
+    try {
+      const res = await fetch("/api/export/eml-batch-all");
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        const message = data.details || data.error || "Download failed";
+        throw new Error(message);
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `ELC_Outreach_EML_All_${new Date().toISOString().slice(0, 10)}.zip`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      setDownloadError(err instanceof Error ? err.message : "Download failed");
+    } finally {
+      setDownloading(false);
+    }
+  }
+
   async function handleBatchGenerate() {
     if (selectedIds.size === 0) return;
     setGenerating(true);
     setResult(null);
+    setProgress(null);
     try {
       const res = await fetch("/api/batch-generate", {
         method: "POST",
@@ -64,14 +98,48 @@ export default function BatchPage() {
           templateType,
         }),
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Failed");
-      setResult(data);
-      setSelectedIds(new Set());
-    } catch {
+      if (!res.ok) {
+        const data = await res.json();
+        throw new Error(data.error || "Failed");
+      }
+      if (!res.body) throw new Error("No response body");
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split("\n\n");
+        buffer = lines.pop() ?? "";
+        for (const line of lines) {
+          if (!line.startsWith("data: ")) continue;
+          try {
+            const data = JSON.parse(line.slice(6));
+            if (data.done) {
+              setResult({
+                total: data.total,
+                succeeded: data.succeeded,
+                failed: data.failed,
+              });
+              setSelectedIds(new Set());
+            } else {
+              setProgress({
+                current: data.current,
+                total: data.total,
+                currentName: data.currentName ?? "",
+              });
+            }
+          } catch {
+            // skip malformed
+          }
+        }
+      }
+    } catch (err) {
       setResult({ total: 0, succeeded: 0, failed: 1 });
     } finally {
       setGenerating(false);
+      setProgress(null);
     }
   }
 
@@ -100,6 +168,14 @@ export default function BatchPage() {
             />
             <span className="text-sm">Include suppressed (registered / do not contact)</span>
           </label>
+          <label className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              checked={regenerateAll}
+              onChange={(e) => setRegenerateAll(e.target.checked)}
+            />
+            <span className="text-sm">Include already drafted (regenerate all)</span>
+          </label>
           <div>
             <label className="mb-1 block text-xs text-slate-600">Template</label>
             <select
@@ -117,12 +193,39 @@ export default function BatchPage() {
         </div>
 
         <p className="mb-4 text-sm text-slate-600">
-          {notContacted.length} contacts not yet contacted.
+          {regenerateAll
+            ? `${contacts.length} contacts (including already drafted).`
+            : `${notContacted.length} contacts not yet contacted.`}
         </p>
 
-        {notContacted.length === 0 ? (
+        <div className="mb-4 flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            onClick={handleBulkDownload}
+            disabled={generating || loading}
+            className="rounded-lg border border-slate-300 bg-white px-5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+          >
+            {downloading ? "Downloading…" : "Download all drafted emails (.eml zip)"}
+          </button>
+          {downloadError && (
+            <span className="text-sm text-red-600">{downloadError}</span>
+          )}
+        </div>
+
+        {selectableContacts.length === 0 ? (
           <p className="text-slate-500">
-            All contacts have emails.{" "}
+            {regenerateAll
+              ? "No contacts match the current filters."
+              : <>All contacts have emails.{" "}
+                  <button
+                    type="button"
+                    onClick={() => setRegenerateAll(true)}
+                    className="font-medium text-[#00356b] hover:underline"
+                  >
+                    Include already drafted
+                  </button>
+                  {" "}to regenerate.{" "}
+                </>}
             <Link href="/upload" className="text-[#00356b] hover:underline">
               Upload more
             </Link>
@@ -134,12 +237,12 @@ export default function BatchPage() {
                 onClick={toggleAll}
                 className="text-sm font-medium text-[#00356b] hover:underline"
               >
-                {selectedIds.size === notContacted.length ? "Deselect all" : "Select all"}
+                {selectedIds.size === selectableContacts.length ? "Deselect all" : "Select all"}
               </button>
               <span className="text-sm text-slate-500">{selectedIds.size} selected</span>
             </div>
             <div className="max-h-64 overflow-y-auto rounded-lg border border-slate-200">
-              {notContacted.map((c) => (
+              {selectableContacts.map((c) => (
                 <label
                   key={c.id}
                   className="flex cursor-pointer items-center gap-3 border-b border-slate-100 px-4 py-2 hover:bg-slate-50 last:border-0"
@@ -155,13 +258,33 @@ export default function BatchPage() {
                 </label>
               ))}
             </div>
-            <button
-              onClick={handleBatchGenerate}
-              disabled={selectedIds.size === 0 || generating}
-              className="mt-4 rounded-lg bg-[#00356b] px-6 py-2.5 text-sm font-medium text-white hover:bg-[#286dc0] disabled:opacity-50"
-            >
-              {generating ? "Generating…" : `Generate ${selectedIds.size} emails`}
-            </button>
+            {generating && progress && (
+              <div className="mt-4 space-y-2">
+                <div className="flex items-center justify-between text-sm">
+                  <span className="font-medium text-slate-700">
+                    Generating {progress.current} of {progress.total}…
+                  </span>
+                  <span className="text-slate-500 truncate max-w-[200px]" title={progress.currentName}>
+                    {progress.currentName}
+                  </span>
+                </div>
+                <div className="h-2 w-full overflow-hidden rounded-full bg-slate-200">
+                  <div
+                    className="h-full rounded-full bg-[#00356b] transition-all duration-300 ease-out"
+                    style={{ width: `${(progress.current / progress.total) * 100}%` }}
+                  />
+                </div>
+              </div>
+            )}
+            <div className="mt-4">
+              <button
+                onClick={handleBatchGenerate}
+                disabled={selectedIds.size === 0 || generating}
+                className="rounded-lg bg-[#00356b] px-6 py-2.5 text-sm font-medium text-white hover:bg-[#286dc0] disabled:opacity-50"
+              >
+                {generating ? "Generating…" : `Generate ${selectedIds.size} emails`}
+              </button>
+            </div>
           </>
         )}
       </div>

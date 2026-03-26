@@ -69,9 +69,10 @@ export async function POST(request: NextRequest) {
         subject: message.subject!,
         bodyText: message.body ?? "",
       });
+      const shortId = contact.id.slice(-8);
       const baseName =
         contact.lastName && contact.firstName
-          ? `ELC_Invite_${sanitizeFilename(contact.lastName)}_${sanitizeFilename(contact.firstName)}`
+          ? `ELC_Invite_${sanitizeFilename(contact.lastName)}_${sanitizeFilename(contact.firstName)}_${shortId}`
           : `ELC_Invite_${contact.id}`;
       archive.append(eml, { name: `${baseName}.eml` });
     }
