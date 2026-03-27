@@ -11,6 +11,7 @@ interface Contact {
   lastName: string;
   email: string;
   organization: string | null;
+  title?: string | null;
   isGroupLeader: boolean;
   relevantSession: { title: string } | null;
   relevantKeynote: { speakerName: string } | null;
